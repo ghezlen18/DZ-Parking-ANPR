@@ -22,6 +22,13 @@ detection:
 preprocess:
   enable_deskew: true
   enable_clahe: true
+  enable_superres: true
+  superres_model: "models/realesr-general-x4v3.onnx"
+  superres_trigger_below_px: 240
+  enable_multiframe_sr: true
+  multiframe_sr_frames: 5
+  min_blur_variance: 20.0
+  max_glare_ratio: 0.88
 
 ocr:
   engine: "rapidocr"             # rapidocr | paddleocr | parseq

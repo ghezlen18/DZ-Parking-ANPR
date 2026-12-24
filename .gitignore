@@ -28,6 +28,9 @@ data/snapshots/*
 *.mkv
 *.mov
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
 *.sqlite
 *.sqlite3
 

@@ -1,6 +1,7 @@
 ﻿# Core CV & ANPR Stack
 ultralytics>=8.3.0
-rapidocr-onnxruntime>=1.4.0
+lap>=0.5.12
+rapidocr>=2.0.0
 onnxruntime>=1.19.0
 opencv-python-headless>=4.10.0
 numpy>=1.26.0

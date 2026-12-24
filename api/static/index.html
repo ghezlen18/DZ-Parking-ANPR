@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DZ-Parking-ANPR — Guard Dashboard &amp; ROI Calibrator</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 22px; background: #020617; border-bottom: 1px solid var(--border);
+    }
+    header h1 { margin: 0; font-size: 18px; letter-spacing: 0.3px; }
+    .badge {
+      display: inline-block; padding: 3px 10px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; background: #1d4ed8; color: #fff;
+    }
+    .badge.shadow { background: #b45309; }
+    .badge.ok { background: #15803d; }
+    .badge.err { background: #b91c1c; }
+    .grid {
+      display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px;
+      padding: 16px 22px; max-width: 1520px; margin: 0 auto;
+    }
+    @media (max-width: 1024px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px 16px; margin-bottom: 16px;
+    }
+    .card h2 { margin: 0 0 10px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+    .stream-wrap { position: relative; background: #020617; border-radius: 8px; overflow: hidden; min-height: 280px; }
+    .stream-wrap img { width: 100%; display: block; }
+    #roiCanvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; display: none; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+    button {
+      background: #334155; color: var(--text); border: 1px solid #475569;
+      padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 500;
+    }
+    button:hover { background: #475569; }
+    button.primary { background: #0284c7; border-color: #0ea5e9; color: #fff; }
+    button.ok { background: #15803d; border-color: #22c55e; color: #fff; }
+    button.danger { background: #991b1b; border-color: #ef4444; color: #fff; }
+    input {
+      background: #0f172a; border: 1px solid var(--border); color: var(--text);
+      padding: 6px 9px; border-radius: 6px; font-size: 13px;
+    }
+    .meta { color: var(--muted); font-size: 12px; margin-top: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .plate-chip {
+      font-family: ui-monospace, Consolas, monospace; font-weight: 700; font-size: 14px;
+      background: #f8fafc; color: #0f172a; padding: 2px 8px; border-radius: 4px;
+      border: 2px solid #334155; display: inline-block;
+    }
+    .alert-item {
+      border: 1px solid var(--warn); background: rgba(245, 158, 11, 0.08);
+      border-radius: 8px; padding: 10px; margin-bottom: 10px;
+    }
+    .alert-item img { max-height: 70px; border-radius: 4px; border: 1px solid var(--border); margin: 6px 0; display: block; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .cam-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .cam-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px;
+      border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer;
+      background: #0f172a; border: 1px solid var(--border); color: var(--text);
+    }
+    .cam-pill.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.16); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); display: inline-block; }
+    .dot.on { background: var(--ok); }
+    .multi-grid {
+      display: none; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 10px; margin-bottom: 8px;
+    }
+    .multi-tile {
+      background: #020617; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; cursor: pointer;
+    }
+    .multi-tile img { width: 100%; display: block; }
+    .multi-tile-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 10px; font-size: 12px; color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>DZ-Parking-ANPR &mdash; Gate Control &amp; Shadow Monitor</h1>
+    <div id="headerBadges">
+      <span id="modeBadge" class="badge shadow">SHADOW MODE</span>
+      <span id="camBadge" class="badge">Connecting...</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>
+          <span>Live Gate Feeds &amp; Lane ROI</span>
+          <button id="btnToggleGrid" class="primary">Show All Cameras Grid</button>
+        </h2>
+        <div id="camPills" class="cam-pills"></div>
+        <div id="multiGrid" class="multi-grid"></div>
+        <div id="singleWrap" class="stream-wrap">
+          <img id="liveStream" alt="Live gate camera stream" />
+          <canvas id="roiCanvas"></canvas>
+        </div>
+        <div id="singleToolbar" class="toolbar">
+          <button id="btnEditRoi" class="primary">Calibrate Lane ROI</button>
+          <button id="btnFullRoi" style="display:none;">Full Frame</button>
+          <button id="btnUndoRoi" style="display:none;">Undo Point</button>
+          <button id="btnClearRoi" style="display:none;">Clear Points</button>
+          <button id="btnSaveRoi" class="ok" style="display:none;">Save ROI to config.yaml</button>
+          <button id="btnCancelRoi" style="display:none;">Cancel</button>
+          <span id="roiStatus" class="meta" style="margin-top:0;"></span>
+        </div>
+        <div id="roiHelp" class="meta" style="display:none;color:#38bdf8;">
+          Drag any yellow corner to move it &middot; Drag inside polygon to shift &middot; Click to add a corner &middot; Right-click a corner to remove it
+        </div>
+        <div id="camMeta" class="meta">Waiting for camera telemetry...</div>
+      </div>
+
+      <div class="card">
+        <h2>Recent Gate Events</h2>
+        <table>
+          <thead>
+            <tr><th>Time</th><th>Plate</th><th>Cam</th><th>Conf</th><th>Status</th><th>Latency</th></tr>
+          </thead>
+          <tbody id="eventsBody"><tr><td colspan="6" class="meta">No gate events yet.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>Guard Review Queue <span id="alertCount" class="badge">0</span></h2>
+        <div id="alertsList" class="meta">No pending alerts.</div>
+      </div>
+
+      <div class="card">
+        <h2>Authorized Vehicles (Whitelist)</h2>
+        <form id="whitelistForm" class="row" style="margin-bottom:10px;">
+          <input id="wlPlate" placeholder="123456-122-25" required style="width:140px;" />
+          <input id="wlOwner" placeholder="Owner name" required style="flex:1;min-width:120px;" />
+          <input id="wlDesc" placeholder="Car (e.g. Clio 4)" style="width:130px;" />
+          <button type="submit" class="ok">Add</button>
+        </form>
+        <table>
+          <thead><tr><th>Plate</th><th>Owner</th><th>Vehicle</th><th></th></tr></thead>
+          <tbody id="whitelistBody"><tr><td colspan="4" class="meta">No authorized vehicles yet.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentCam = null;
+    let allCameras = [];
+    let camInfo = {};
+    let editingRoi = false;
+    let gridMode = false;
+    let roiPoints = [];
+
+    const streamImg = document.getElementById("liveStream");
+    const canvas = document.getElementById("roiCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function selectCamera(camId) {
+      if (!camId) return;
+      if (editingRoi) setRoiButtons(false);
+      currentCam = camId;
+      if (gridMode) setGridMode(false);
+      streamImg.src = `/api/cameras/${encodeURIComponent(currentCam)}/stream?t=${Date.now()}`;
+      renderCameraPills();
+      refreshHealth();
+    }
+
+    function setGridMode(enabled) {
+      gridMode = enabled;
+      if (enabled && editingRoi) setRoiButtons(false);
+      const grid = document.getElementById("multiGrid");
+      const singleWrap = document.getElementById("singleWrap");
+      const singleToolbar = document.getElementById("singleToolbar");
+      const btn = document.getElementById("btnToggleGrid");
+
+      grid.style.display = enabled ? "grid" : "none";
+      singleWrap.style.display = enabled ? "none" : "block";
+      singleToolbar.style.display = enabled ? "none" : "flex";
+      btn.textContent = enabled ? "Single View + ROI" : `Show All Cameras Grid (${allCameras.length || ""})`;
+
+      if (enabled) {
+        streamImg.removeAttribute("src");
+        grid.innerHTML = allCameras.map(c => `
+          <div class="multi-tile" onclick="selectCamera('${c.camera_id}')">
+            <img src="/api/cameras/${encodeURIComponent(c.camera_id)}/stream" alt="${c.camera_id}" />
+            <div class="multi-tile-bar">
+              <span><span class="dot ${c.connected ? "on" : ""}"></span> <strong>${c.camera_id}</strong></span>
+              <span>${c.measured_fps} FPS &middot; ${c.processing_ms} ms</span>
+            </div>
+          </div>`).join("");
+      } else {
+        grid.innerHTML = "";
+        if (currentCam) {
+          streamImg.src = `/api/cameras/${encodeURIComponent(currentCam)}/stream?t=${Date.now()}`;
+        }
+      }
+    }
+
+    function renderCameraPills() {
+      const wrap = document.getElementById("camPills");
+      wrap.innerHTML = allCameras.map(c => `
+        <button type="button" class="cam-pill ${c.camera_id === currentCam && !gridMode ? "active" : ""}"
+                onclick="selectCamera('${c.camera_id}')">
+          <span class="dot ${c.connected ? "on" : ""}"></span>
+          <span>${c.camera_id}</span>
+          <span style="color:var(--muted);font-weight:400;">${c.connected ? c.measured_fps + " FPS" : "offline"}</span>
+        </button>`).join("");
+    }
+
+    document.getElementById("btnToggleGrid").onclick = () => setGridMode(!gridMode);
+
+    function snapshotUrl(path) {
+      if (!path) return "";
+      const parts = path.split(/[\\/]/);
+      return "/api/snapshots/" + encodeURIComponent(parts[parts.length - 1]);
+    }
+
+    async function refreshHealth() {
+      const res = await fetch("/api/health");
+      const data = await res.json();
+      allCameras = data.cameras || [];
+      const modeBadge = document.getElementById("modeBadge");
+      modeBadge.textContent = data.shadow_mode ? "SHADOW MODE" : "LIVE GATE MODE";
+      modeBadge.className = "badge " + (data.shadow_mode ? "shadow" : "ok");
+
+      if (allCameras.length > 0 && !currentCam) {
+        currentCam = allCameras[0].camera_id;
+        streamImg.src = `/api/cameras/${encodeURIComponent(currentCam)}/stream`;
+        document.getElementById("btnToggleGrid").textContent = `Show All Cameras Grid (${allCameras.length})`;
+      }
+      renderCameraPills();
+
+      const connectedCount = allCameras.filter(c => c.connected).length;
+      const active = allCameras.find(c => c.camera_id === currentCam);
+      if (active) {
+        camInfo = active;
+        const cb = document.getElementById("camBadge");
+        cb.textContent = `${connectedCount}/${allCameras.length} CAMERAS LIVE`;
+        cb.className = "badge " + (connectedCount === allCameras.length && connectedCount > 0 ? "ok" : (connectedCount > 0 ? "shadow" : "err"));
+        document.getElementById("camMeta").textContent =
+          `[${active.camera_id}] Source: ${active.source} | ${active.width}x${active.height} | ` +
+          `FPS: ${active.measured_fps} | Proc: ${active.processing_ms} ms | Detector: ${active.plate_detector_mode} | ` +
+          `SR: ${active.superres_mode || "off"} | Reconnects: ${active.reconnects}` + (active.last_error ? ` | Error: ${active.last_error}` : "");
+      }
+    }
+
+    async function refreshEvents() {
+      const res = await fetch("/api/events?limit=25");
+      const rows = await res.json();
+      const body = document.getElementById("eventsBody");
+      if (!rows.length) {
+        body.innerHTML = `<tr><td colspan="6" class="meta">No gate events yet.</td></tr>`;
+        return;
+      }
+      body.innerHTML = rows.map(r => `
+        <tr>
+          <td>${(r.timestamp || "").replace("T", " ").replace("+00:00", "")}</td>
+          <td><span class="plate-chip">${r.plate_number}</span></td>
+          <td>${r.direction}</td>
+          <td>${Math.round((r.confidence || 0) * 100)}%</td>
+          <td><span class="badge ${r.authorized ? "ok" : "err"}">${r.authorized ? "AUTHORIZED" : "UNAUTHORIZED"}</span></td>
+          <td>${r.latency_ms} ms</td>
+        </tr>`).join("");
+    }
+
+    async function refreshAlerts() {
+      const res = await fetch("/api/alerts?status=pending&limit=20");
+      const alerts = await res.json();
+      document.getElementById("alertCount").textContent = alerts.length;
+      const box = document.getElementById("alertsList");
+      if (!alerts.length) {
+        box.innerHTML = `<div class="meta">No pending alerts — all clear.</div>`;
+        return;
+      }
+      box.innerHTML = alerts.map(a => `
+        <div class="alert-item">
+          <div><strong>${a.reason}</strong> &middot; <span class="meta">${a.camera_id} (${Math.round((a.confidence || 0)*100)}%)</span></div>
+          ${a.snapshot_path ? `<img src="${snapshotUrl(a.snapshot_path)}" alt="Plate crop" />` : ""}
+          <div class="row" style="margin-top:6px;">
+            <input id="plate-input-${a.id}" value="${a.suggested_plate || a.raw_plate}" style="width:155px;font-family:monospace;" />
+            <button class="ok" onclick="confirmAlert(${a.id})">Confirm &amp; Log</button>
+            <button class="danger" onclick="dismissAlert(${a.id})">Dismiss</button>
+          </div>
+        </div>`).join("");
+    }
+
+    async function confirmAlert(id) {
+      const val = document.getElementById(`plate-input-${id}`).value;
+      await fetch(`/api/alerts/${id}/confirm`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({resolved_plate: val})
+      });
+      await Promise.all([refreshAlerts(), refreshEvents()]);
+    }
+
+    async function dismissAlert(id) {
+      await fetch(`/api/alerts/${id}/dismiss`, {method: "POST"});
+      await refreshAlerts();
+    }
+
+    async function refreshWhitelist() {
+      const res = await fetch("/api/whitelist");
+      const list = await res.json();
+      const body = document.getElementById("whitelistBody");
+      if (!list.length) {
+        body.innerHTML = `<tr><td colspan="4" class="meta">No authorized vehicles yet.</td></tr>`;
+        return;
+      }
+      body.innerHTML = list.map(v => `
+        <tr>
+          <td><span class="plate-chip">${v.plate_number}</span></td>
+          <td>${v.owner_name}</td>
+          <td>${v.vehicle_description || "-"}</td>
+          <td><button class="danger" onclick="deleteWl(${v.id})">Remove</button></td>
+        </tr>`).join("");
+    }
+
+    async function deleteWl(id) {
+      await fetch(`/api/whitelist/${id}`, {method: "DELETE"});
+      await refreshWhitelist();
+    }
+
+    document.getElementById("whitelistForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await fetch("/api/whitelist", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          plate_number: document.getElementById("wlPlate").value,
+          owner_name: document.getElementById("wlOwner").value,
+          vehicle_description: document.getElementById("wlDesc").value,
+          active: true
+        })
+      });
+      e.target.reset();
+      await refreshWhitelist();
+    });
+
+    // ── Interactive Drag-and-Drop Lane ROI Polygon Editor ──────────────────────
+    let dragVertexIdx = -1;
+    let draggingPoly = false;
+    let dragStartNat = null;
+    let dragOrigPoints = null;
+    let hoverVertexIdx = -1;
+    let didDrag = false;
+
+    function setRoiButtons(editing) {
+      editingRoi = editing;
+      dragVertexIdx = -1;
+      draggingPoly = false;
+      hoverVertexIdx = -1;
+      canvas.style.display = editing ? "block" : "none";
+      document.getElementById("roiHelp").style.display = editing ? "block" : "none";
+      document.getElementById("btnEditRoi").style.display = editing ? "none" : "inline-block";
+      ["btnFullRoi", "btnUndoRoi", "btnClearRoi", "btnSaveRoi", "btnCancelRoi"].forEach(id => {
+        document.getElementById(id).style.display = editing ? "inline-block" : "none";
+      });
+    }
+
+    function getCanvasMetrics() {
+      const rect = canvas.getBoundingClientRect();
+      const natW = camInfo.width || rect.width || 1280;
+      const natH = camInfo.height || rect.height || 720;
+      return { rect, natW, natH, sx: canvas.width / natW, sy: canvas.height / natH };
+    }
+
+    function eventToCanvasAndNat(ev) {
+      const { rect, natW, natH } = getCanvasMetrics();
+      const cx = (ev.clientX - rect.left) * (canvas.width / Math.max(1, rect.width));
+      const cy = (ev.clientY - rect.top) * (canvas.height / Math.max(1, rect.height));
+      const nx = Math.max(0, Math.min(natW, Math.round((cx / Math.max(1, canvas.width)) * natW)));
+      const ny = Math.max(0, Math.min(natH, Math.round((cy / Math.max(1, canvas.height)) * natH)));
+      return { cx, cy, nx, ny };
+    }
+
+    function findVertexNear(cx, cy, radiusPx = 14) {
+      const { sx, sy } = getCanvasMetrics();
+      let best = -1;
+      let bestDist = radiusPx;
+      roiPoints.forEach(([x, y], idx) => {
+        const d = Math.hypot(x * sx - cx, y * sy - cy);
+        if (d <= bestDist) { bestDist = d; best = idx; }
+      });
+      return best;
+    }
+
+    function pointInPolyNat(nx, ny) {
+      if (roiPoints.length < 3) return false;
+      let inside = false;
+      for (let i = 0, j = roiPoints.length - 1; i < roiPoints.length; j = i++) {
+        const [xi, yi] = roiPoints[i];
+        const [xj, yj] = roiPoints[j];
+        if (((yi > ny) !== (yj > ny)) && (nx < (xj - xi) * (ny - yi) / (yj - yi) + xi)) {
+          inside = !inside;
+        }
+      }
+      return inside;
+    }
+
+    function drawRoi() {
+      canvas.width = streamImg.clientWidth || 640;
+      canvas.height = streamImg.clientHeight || 360;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!roiPoints.length) return;
+      const { sx, sy } = getCanvasMetrics();
+
+      ctx.strokeStyle = "#38bdf8";
+      ctx.fillStyle = "rgba(56, 189, 248, 0.24)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      roiPoints.forEach(([x, y], idx) => {
+        if (idx === 0) ctx.moveTo(x * sx, y * sy);
+        else ctx.lineTo(x * sx, y * sy);
+      });
+      if (roiPoints.length >= 3) ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      roiPoints.forEach(([x, y], idx) => {
+        const isActive = idx === dragVertexIdx || idx === hoverVertexIdx;
+        ctx.fillStyle = isActive ? "#ffffff" : "#facc15";
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x * sx, y * sy, isActive ? 9 : 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.fillText(String(idx + 1), x * sx + 10, y * sy - 8);
+      });
+    }
+
+    document.getElementById("btnEditRoi").onclick = () => {
+      document.getElementById("roiStatus").textContent = "";
+      roiPoints = (camInfo.roi_polygon || []).map(p => [p[0], p[1]]);
+      setRoiButtons(true);
+      drawRoi();
+    };
+    document.getElementById("btnFullRoi").onclick = () => {
+      const w = camInfo.width || 2560;
+      const h = camInfo.height || 1440;
+      roiPoints = [[20, 20], [w - 20, 20], [w - 20, h - 20], [20, h - 20]];
+      drawRoi();
+    };
+    document.getElementById("btnUndoRoi").onclick = () => { roiPoints.pop(); drawRoi(); };
+    document.getElementById("btnClearRoi").onclick = () => { roiPoints = []; drawRoi(); };
+    document.getElementById("btnCancelRoi").onclick = () => setRoiButtons(false);
+    document.getElementById("btnSaveRoi").onclick = async () => {
+      if (roiPoints.length < 3) { alert("Add at least 3 corners around the lane."); return; }
+      const res = await fetch(`/api/cameras/${encodeURIComponent(currentCam)}/roi`, {
+        method: "PUT",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({roi_polygon: roiPoints})
+      });
+      if (res.ok) {
+        document.getElementById("roiStatus").textContent = `Saved ROI for ${currentCam}!`;
+        document.getElementById("roiStatus").style.color = "#22c55e";
+      }
+      setRoiButtons(false);
+      await refreshHealth();
+    };
+
+    canvas.addEventListener("mousedown", (ev) => {
+      if (!editingRoi || ev.button !== 0) return;
+      didDrag = false;
+      const { cx, cy, nx, ny } = eventToCanvasAndNat(ev);
+      const hit = findVertexNear(cx, cy);
+      if (hit >= 0) {
+        dragVertexIdx = hit;
+        drawRoi();
+      } else if (pointInPolyNat(nx, ny)) {
+        draggingPoly = true;
+        dragStartNat = [nx, ny];
+        dragOrigPoints = roiPoints.map(p => [p[0], p[1]]);
+      }
+    });
+
+    canvas.addEventListener("mousemove", (ev) => {
+      if (!editingRoi) return;
+      const { cx, cy, nx, ny } = eventToCanvasAndNat(ev);
+      const { natW, natH } = getCanvasMetrics();
+      if (dragVertexIdx >= 0) {
+        didDrag = true;
+        roiPoints[dragVertexIdx] = [nx, ny];
+        canvas.style.cursor = "grabbing";
+        drawRoi();
+        return;
+      }
+      if (draggingPoly && dragStartNat && dragOrigPoints) {
+        didDrag = true;
+        const dx = nx - dragStartNat[0];
+        const dy = ny - dragStartNat[1];
+        roiPoints = dragOrigPoints.map(([ox, oy]) => [
+          Math.max(0, Math.min(natW, ox + dx)),
+          Math.max(0, Math.min(natH, oy + dy)),
+        ]);
+        canvas.style.cursor = "grabbing";
+        drawRoi();
+        return;
+      }
+      const hit = findVertexNear(cx, cy);
+      hoverVertexIdx = hit;
+      canvas.style.cursor = hit >= 0 ? "grab" : (pointInPolyNat(nx, ny) ? "move" : "crosshair");
+      drawRoi();
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (dragVertexIdx >= 0 || draggingPoly) {
+        dragVertexIdx = -1;
+        draggingPoly = false;
+        drawRoi();
+      }
+    });
+
+    canvas.addEventListener("click", (ev) => {
+      if (!editingRoi || didDrag) { didDrag = false; return; }
+      const { cx, cy, nx, ny } = eventToCanvasAndNat(ev);
+      if (findVertexNear(cx, cy) >= 0) return;
+      roiPoints.push([nx, ny]);
+      drawRoi();
+    });
+
+    canvas.addEventListener("contextmenu", (ev) => {
+      if (!editingRoi) return;
+      ev.preventDefault();
+      const { cx, cy } = eventToCanvasAndNat(ev);
+      const hit = findVertexNear(cx, cy);
+      if (hit >= 0) {
+        roiPoints.splice(hit, 1);
+        drawRoi();
+      }
+    });
+
+    window.addEventListener("resize", () => { if (editingRoi) drawRoi(); });
+
+    refreshHealth();
+    refreshEvents();
+    refreshAlerts();
+    refreshWhitelist();
+    setInterval(refreshHealth, 3000);
+    setInterval(refreshEvents, 3000);
+    setInterval(refreshAlerts, 3000);
+  </script>
+</body>
+</html>
