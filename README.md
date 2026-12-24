@@ -4,6 +4,8 @@
 
 Real-time **Algerian Automatic Number Plate Recognition (ANPR / *Reconnaissance de Matricules*)** pipeline for parking entry and exit IP cameras (`RTSP`), featuring **ROI vehicle tracking, perspective deskewing, digit-only OCR, multi-frame temporal voting, and Algerian plate format validation (`01–58` wilayas)**.
 
+> **Step-by-Step Guide:** Read the plain-language implementation handbook in [docs/GUIDE.md](docs/GUIDE.md).
+
 ---
 
 ## Algerian License Plate Specification
