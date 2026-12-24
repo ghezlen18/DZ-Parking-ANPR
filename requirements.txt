@@ -1,0 +1,18 @@
+﻿# Core CV & ANPR Stack
+ultralytics>=8.3.0
+rapidocr-onnxruntime>=1.4.0
+onnxruntime>=1.19.0
+opencv-python-headless>=4.10.0
+numpy>=1.26.0
+Pillow>=10.4.0
+PyYAML>=6.0.2
+
+# API & Storage
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.9.0
+python-dotenv>=1.0.1
+
+# Testing
+pytest>=8.3.0
+

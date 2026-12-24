@@ -1,0 +1,48 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.class
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Secrets & local configs
+.env
+.env.*
+!.env.example
+configs/config.yaml
+
+# CCTV videos, images, biometric/plate data & databases
+data/enrolled/*
+!data/enrolled/.gitkeep
+data/plates_dataset/*
+!data/plates_dataset/.gitkeep
+data/recordings/*
+!data/recordings/.gitkeep
+data/snapshots/*
+!data/snapshots/.gitkeep
+*.mp4
+*.avi
+*.mkv
+*.mov
+*.db
+*.sqlite
+*.sqlite3
+
+# Model weights
+models/*
+!models/.gitkeep
+*.pt
+*.pth
+*.onnx
+*.engine
+*.trt
+*.safetensors
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

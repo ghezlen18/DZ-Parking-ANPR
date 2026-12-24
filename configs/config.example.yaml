@@ -1,0 +1,37 @@
+# Copy to configs/config.yaml and set local gate camera RTSP URLs and lane ROIs.
+cameras:
+  - id: parking_entry_gate_01
+    rtsp_url: "${CAM_PARKING_ENTRY_RTSP_URL}"
+    target_fps: 10
+    direction: "entry"
+    roi_polygon: [[220, 300], [1060, 300], [1220, 700], [80, 700]]
+  - id: parking_exit_gate_02
+    rtsp_url: "${CAM_PARKING_EXIT_RTSP_URL}"
+    target_fps: 10
+    direction: "exit"
+    roi_polygon: [[220, 300], [1060, 300], [1220, 700], [80, 700]]
+
+detection:
+  vehicle_model: "yolo11n.pt"
+  plate_model: "models/yolo11n_dz_plate.pt"
+  tracker: "bytetrack"
+  min_vehicle_conf: 0.45
+  min_plate_conf: 0.50
+  min_plate_width_px: 85
+
+preprocess:
+  enable_deskew: true
+  enable_clahe: true
+
+ocr:
+  engine: "rapidocr"             # rapidocr | paddleocr | parseq
+  digits_only: true
+  min_frame_votes: 3
+  min_consensus_conf: 0.80
+
+parking:
+  valid_wilaya_min: 1
+  valid_wilaya_max: 58
+  enable_fuzzy_whitelist_distance: 1
+  debounce_cooldown_sec: 60
+  shadow_mode: true              # True during 1-week live shadow test with guard logs
